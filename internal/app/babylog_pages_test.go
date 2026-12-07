@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -55,7 +56,21 @@ func TestChildPagesImportExportAndFocus(t *testing.T) {
 	if sample.Code != http.StatusOK || !strings.HasPrefix(sample.Header().Get("Content-Type"), "text/csv") || !strings.Contains(sample.Header().Get("Content-Disposition"), "baby-log-sample.csv") {
 		t.Fatalf("sample status=%d headers=%v", sample.Code, sample.Header())
 	}
-	imported := uploadLog(t, application, session, base+"/log", sample.Body.String())
+	// The sample's dates are fixed, so shift them by whole days to end a week
+	// ago; otherwise its weights age out of the 90-day patterns checked below.
+	dates := regexp.MustCompile(`\d{4}-\d{2}-\d{2}`)
+	var last time.Time
+	for _, d := range dates.FindAllString(sample.Body.String(), -1) {
+		if at, _ := time.Parse(time.DateOnly, d); at.After(last) {
+			last = at
+		}
+	}
+	offset := int(time.Since(last).Hours()/24) - 7
+	sampleFile := dates.ReplaceAllStringFunc(sample.Body.String(), func(d string) string {
+		at, _ := time.Parse(time.DateOnly, d)
+		return at.AddDate(0, 0, offset).Format(time.DateOnly)
+	})
+	imported := uploadLog(t, application, session, base+"/log", sampleFile)
 	if imported.Code != http.StatusSeeOther || !strings.Contains(get(imported.Header().Get("Location")).Body.String(), "Imported 7 entries.") {
 		t.Fatalf("sample import status=%d body=%q", imported.Code, imported.Body.String())
 	}
@@ -73,7 +88,7 @@ func TestChildPagesImportExportAndFocus(t *testing.T) {
 		t.Fatalf("undo left %d entries", len(left))
 	}
 	// Importing the file again after an undo brings the entries back.
-	imported = uploadLog(t, application, session, base+"/log", sample.Body.String())
+	imported = uploadLog(t, application, session, base+"/log", sampleFile)
 	if !strings.Contains(get(imported.Header().Get("Location")).Body.String(), "Imported 7 entries.") {
 		t.Fatal("re-import after undo did not bring the entries back")
 	}

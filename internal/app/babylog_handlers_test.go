@@ -69,10 +69,23 @@ func TestBabyLogOnChildPage(t *testing.T) {
 		t.Fatalf("bad bottle status=%d", bad.Code)
 	}
 	body = page("/family/" + baby.ID)
-	for _, want := range []string{"Since the last feed started", "Bottle feed", "Formula, 60 of 90 ml", "Wet and dirty diaper", "Feeds a day", "Bottle intake", "60 ml, 1 breast"} {
+	for _, want := range []string{"Since the last feed started", "Bottle feed", "Formula, 60 of 90 ml", "Wet and dirty diaper", "Feeds a day", "60 ml, 1 breast"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("child page missing %q", want)
 		}
+	}
+	// The page shows two figures. Times are stored to the second, so a "Gap
+	// between feeds" figure appears only when the feeds above cross a second
+	// boundary, and then takes bottle intake's place. Leading with bottle keeps
+	// that figure on the page either way.
+	if err := application.people.SetFocus(ctx, scope, baby.ID, "bottle"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(page("/family/"+baby.ID), "Bottle intake") {
+		t.Fatal("child page led by bottle misses bottle intake")
+	}
+	if err := application.people.SetFocus(ctx, scope, baby.ID, "feeds"); err != nil {
+		t.Fatal(err)
 	}
 
 	events, _ = application.carelog.List(ctx, scope, baby.ID, time.Now().Add(-time.Hour))
