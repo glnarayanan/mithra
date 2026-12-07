@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/glnarayanan/mithra/internal/finance"
 	"github.com/glnarayanan/mithra/internal/policy"
@@ -99,13 +100,16 @@ func TestFinanceTrendRangeDefaultsAndRendersServerLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, month := range []string{"2026-05-10", "2026-06-10", "2026-07-10"} {
+	// The range ends this month, so the records sit in the last three months.
+	now := time.Now()
+	for back := 2; back >= 0; back-- {
+		month := time.Date(now.Year(), now.Month()-time.Month(back), 10, 0, 0, 0, 0, time.UTC).Format("2006-01-02")
 		if _, err := application.finance.Create(context.Background(), owner, finance.Draft{Kind: finance.Spending, Visibility: policy.Personal, Label: "Groceries", Category: "Groceries", Date: month, AmountText: "10", Provenance: finance.Provenance{SourceID: source.ID, SourceFamily: source.Family, SourceVersion: source.Version, LocatorKind: "source", LocatorValue: source.LocatorValue}}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	page := serve(application, authenticatedFinanceRequest(session, "/finance?scope=personal&range=6"))
-	for _, text := range []string{`href="/finance?scope=personal&amp;range=3"`, `href="/finance?scope=personal&amp;range=6" aria-current="page"`, `class="chart"`, `June 2026`, `does not prove nothing was spent`} {
+	for _, text := range []string{`href="/finance?scope=personal&amp;range=3"`, `href="/finance?scope=personal&amp;range=6" aria-current="page"`, `class="chart"`, time.Date(now.Year(), now.Month()-1, 1, 0, 0, 0, 0, time.UTC).Format("January 2006"), `does not prove nothing was spent`} {
 		if !strings.Contains(page.Body.String(), text) {
 			t.Fatalf("finance range missing %q: %s", text, page.Body.String())
 		}
